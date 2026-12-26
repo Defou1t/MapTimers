@@ -1,21 +1,22 @@
 local api = require("api")
 
--- Harvest Timers: countdowns for larders, trees, geodes, crops. You set the
+-- Map Timers: countdowns for larders, trees, geodes, crops. You set the
 -- time by hand, or point at the object first: the game's tooltip tells the
 -- addon its name and how long it still needs. The list with the time left is
 -- always on screen; each timer keeps the place where you made it, shown on a
 -- small map next to you, and on the ground when you are near.
 local addon = {
-    name = "Harvest Timers",
+    name = "Map Timers",
     author = "Ako/Defou1t",
     desc = "Countdowns for larders, trees and crops, always on screen and on a map.",
-    version = "1.1.0"
+    version = "1.2.0"
 }
 
-local DATA_FILE = "harvest_timers_data.lua"
-local OWNER_FILE = "harvest_timers_owner.lua"
-local DEBUG_FILE = "harvest_timers_debug.lua"
-local IMAGES = tostring(api.baseDir or "") .. "/HarvestTimers/images/"
+local DATA_FILE = "map_timers_data.lua"
+local OLD_DATA_FILE = "harvest_timers_data.lua"     -- up to 1.1.0 this was "Harvest Timers"
+local OWNER_FILE = "map_timers_owner.lua"
+local DEBUG_FILE = "map_timers_debug.lua"
+local IMAGES = tostring(api.baseDir or "") .. "/MapTimers/images/"
 -- The map picture is the one of the addon Open Sat Navigation, read from its
 -- own folder when it is installed (nothing of it is copied here).
 local SATNAV_CHECK = "WorldSatNav/data/calibration.dat"
@@ -47,7 +48,7 @@ local state = {
     nextId = 1,
     x = 300, y = 200,        -- the list
     compact = false,
-    mapX = 500, mapY = 120, mapOpen = false, zoom = 1, mapSize = 2,
+    mapX = 500, mapY = 120, mapOpen = false, zoom = 1, mapW = 780, mapH = 836,
     ground = true,
     -- the list on the game's own map: its place as a part of that window
     -- (right of the continents), and the window's number once it was found
@@ -79,7 +80,7 @@ local queue = {}             -- ids of timers whose "ready" window waits its tur
 local journal = {}
 
 local function log(message)
-    pcall(function() api.Log:Info("[Harvest Timers] " .. tostring(message)) end)
+    pcall(function() api.Log:Info("[Map Timers] " .. tostring(message)) end)
 end
 
 local function nowMs()
@@ -185,12 +186,13 @@ end
 
 local function load()
     local ok, loaded = pcall(api.File.Read, api.File, DATA_FILE)
+    if not ok or type(loaded) ~= "table" then ok, loaded = pcall(api.File.Read, api.File, OLD_DATA_FILE) end
     if not ok or type(loaded) ~= "table" then return end
     for key, value in pairs(state) do
         if type(value) ~= "table" and type(loaded[key]) == type(value) then state[key] = loaded[key] end
     end
     if state.zoom < 0 or state.zoom > 3 then state.zoom = 1 end
-    if state.mapSize ~= 1 and state.mapSize ~= 3 then state.mapSize = 2 end
+    if loaded.mapSize == 3 and not loaded.mapW then state.mapW, state.mapH = 980, 1051 end   -- 1.1.0
     for _, t in ipairs(type(loaded.timers) == "table" and loaded.timers or {}) do
         if type(t) == "table" and tonumber(t.hi) and tonumber(t.lo) then
             local id = tonumber(t.id) or state.nextId
@@ -396,17 +398,30 @@ local function makeWindow(id, width, height, x, y, dark)
 end
 
 -- A strip that moves the window; moved(x, y) gets the new place.
-local function makeHandle(win, id, width, height, moved)
+-- The mouse and GetEffectiveOffset count screen pixels, sizes and anchors UI units.
+local function uiScale()
+    local ok, scale = pcall(function() return api.Interface:GetUIScale() end)
+    scale = ok and tonumber(scale) or 1
+    return scale > 0 and scale or 1
+end
+
+local function placeOf(win)
+    local ok, x, y = pcall(function() return win:GetEffectiveOffset() end)
+    x, y = ok and tonumber(x), ok and tonumber(y)
+    if x and y then return x / uiScale(), y / uiScale() end
+end
+
+local function makeHandle(win, id, width, height, moved, left)
     local handle = win:CreateChildWidget("emptywidget", id .. idSuffix, 0, true)
     handle:SetExtent(width, height)
-    handle:AddAnchor("TOPLEFT", win, 0, 0)
+    handle:AddAnchor("TOPLEFT", win, left or 0, 0)
     pcall(function() handle:EnableDrag(true) end)
     handle:SetHandler("OnDragStart", guarded(function() win:StartMoving() end))
     handle:SetHandler("OnDragStop", guarded(function()
         win:StopMovingOrSizing()
-        local ok, x, y = pcall(function() return win:GetEffectiveOffset() end)
-        if moved and ok and tonumber(x) and tonumber(y) then
-            moved(tonumber(x), tonumber(y))
+        local x, y = placeOf(win)
+        if moved and x then
+            moved(x, y)
             save()
         end
     end))
@@ -859,12 +874,13 @@ end
 
 -- Levels of the Open Sat Navigation map picture: size, the part shown and
 -- where 0 deg E / 0 deg N lies (its own published constants, per level).
--- The window's size is chosen with the Size button.
-local MAP_SIZES = {{620, 665}, {780, 836}, {980, 1051}}
-local MAP_W, MAP_H, MAP_TOP = MAP_SIZES[2][1], MAP_SIZES[2][2], 34
+-- The window is sized by its right and lower edges and the corner.
+local MAP_W, MAP_H, MAP_TOP = 780, 836, 34
+local MIN_W, MIN_H = 480, 280
+local GRIP = 18
 local TAG_W, TAG_H = 160, 13          -- a timer's text on the map
 local function level(texture, w, h, factor, divisor)
-    return {texture = texture, w = w, h = h, viewW = math.floor(w / factor), viewH = math.floor(h / factor),
+    return {texture = texture, w = w, h = h, area = (w / factor) * (h / factor),
         zeroX = (2514.2 - (divisor > 1 and 25 or 0)) / divisor, zeroY = 993.2 / divisor,
         perX = 116.44 / divisor / 3600, perY = 115.17 / divisor / 3600}
 end
@@ -880,11 +896,20 @@ local function mapPixel(lon, lat)
     return l.zeroX + lon * l.perX, l.zeroY - lat * l.perY
 end
 
+-- The part of the picture shown has the window's proportions and the level's
+-- area; larger than the picture it cannot be.
+local function fitView()
+    local l = LEVELS[state.zoom]
+    local ratio = MAP_W / MAP_H
+    local w = math.min(math.sqrt(l.area * ratio), l.w, l.h * ratio)
+    ui.viewW, ui.viewH = math.floor(w), math.floor(w / ratio)
+end
+
 local function setView(x, y)
     local l = LEVELS[state.zoom]
-    ui.viewX = math.floor(math.min(math.max(x, 0), l.w - l.viewW))
-    ui.viewY = math.floor(math.min(math.max(y, 0), l.h - l.viewH))
-    pcall(function() ui.mapImage:SetCoords(ui.viewX, ui.viewY, l.viewW, l.viewH) end)
+    ui.viewX = math.floor(math.min(math.max(x, 0), l.w - ui.viewW))
+    ui.viewY = math.floor(math.min(math.max(y, 0), l.h - ui.viewH))
+    pcall(function() ui.mapImage:SetCoords(ui.viewX, ui.viewY, ui.viewW, ui.viewH) end)
 end
 
 -- Shows a place at the part fx, fy of the picture (the middle by default).
@@ -892,7 +917,7 @@ local function centerOn(lon, lat, fx, fy)
     local l = LEVELS[state.zoom]
     local x, y = l.w / 2, l.h / 2
     if lon then x, y = mapPixel(lon, lat) end
-    setView(x - l.viewW * (fx or 0.5), y - l.viewH * (fy or 0.5))
+    setView(x - ui.viewW * (fx or 0.5), y - ui.viewH * (fy or 0.5))
 end
 
 local function placeMark(mark, x, y, size)
@@ -907,7 +932,7 @@ end
 local function refreshMap(list)
     if not state.mapOpen or not ui.map then return end
     local l = LEVELS[state.zoom]
-    local sx, sy = MAP_W / l.viewW, MAP_H / l.viewH
+    local sx, sy = MAP_W / ui.viewW, MAP_H / ui.viewH
     local function spot(lon, lat)
         local x, y = mapPixel(lon, lat)
         x, y = (x - ui.viewX) * sx, (y - ui.viewY) * sy
@@ -964,6 +989,7 @@ local function applyZoom(zoom, lon, lat, fx, fy)
         ui.mapFile = file
         pcall(function() ui.mapImage:SetTexture(MAP_IMAGES .. file) end)
     end
+    fitView()
     centerOn(lon, lat, fx, fy)
     save()
     refresh()
@@ -971,7 +997,7 @@ end
 
 local function mousePos()
     local ok, x, y = pcall(function() return api.Input:GetMousePos() end)
-    if ok and tonumber(x) and tonumber(y) then return tonumber(x), tonumber(y) end
+    if ok and tonumber(x) and tonumber(y) then return tonumber(x) / uiScale(), tonumber(y) / uiScale() end
 end
 
 -- The buttons zoom at the chosen timer or at you (when in view), the wheel at
@@ -981,14 +1007,14 @@ local function zoomBy(step, atMouse)
     local fx, fy = 0.5, 0.5      -- part of the picture, 0..1
     if atMouse then
         local mx, my = mousePos()
-        local ok, wx, wy = pcall(function() return ui.map:GetEffectiveOffset() end)
-        if mx and ok and tonumber(wx) and tonumber(wy) then
+        local wx, wy = placeOf(ui.map)
+        if mx and wx then
             fx, fy = (mx - wx) / MAP_W, (my - wy - MAP_TOP) / MAP_H
             if fx < 0 or fx > 1 or fy < 0 or fy > 1 then fx, fy = 0.5, 0.5 end
         end
     end
-    local lon = (ui.viewX + fx * l.viewW - l.zeroX) / l.perX
-    local lat = (l.zeroY - ui.viewY - fy * l.viewH) / l.perY
+    local lon = (ui.viewX + fx * ui.viewW - l.zeroX) / l.perX
+    local lat = (l.zeroY - ui.viewY - fy * ui.viewH) / l.perY
     if not atMouse then
         local t = ui.mapFocus and findTimer(ui.mapFocus)
         if t and t.lon then lon, lat = t.lon, t.lat
@@ -1000,27 +1026,56 @@ local function zoomBy(step, atMouse)
     applyZoom(state.zoom + step, lon, lat, fx, fy)
 end
 
--- The chosen size, or the largest one below it that fits the screen.
-local function applySize()
+-- Gives the window and what is in it the size width x height (of the picture).
+local HEAD_END = 428             -- where the buttons of the title bar end
+local function setMapSize(width, height)
     local ok, sw, sh = pcall(function()
-        local scale = tonumber(api.Interface:GetUIScale()) or 1
-        return api.Interface:GetScreenWidth() / scale, api.Interface:GetScreenHeight() / scale
+        return api.Interface:GetScreenWidth() / uiScale(), api.Interface:GetScreenHeight() / uiScale()
     end)
     sw, sh = ok and tonumber(sw) or 1920, ok and tonumber(sh) or 1080
-    local size = state.mapSize
-    while size > 1 and (MAP_SIZES[size][1] > sw or MAP_SIZES[size][2] + MAP_TOP > sh) do size = size - 1 end
-    MAP_W, MAP_H = MAP_SIZES[size][1], MAP_SIZES[size][2]
-    state.mapSize = size
-    state.mapX = math.floor(math.max(0, math.min(state.mapX, sw - MAP_W)))
-    state.mapY = math.floor(math.max(0, math.min(state.mapY, sh - MAP_H - MAP_TOP)))
+    MAP_W = math.floor(math.max(MIN_W, math.min(width, sw)))
+    MAP_H = math.floor(math.max(MIN_H, math.min(height, sh - MAP_TOP)))
+    state.mapW, state.mapH = MAP_W, MAP_H
     ui.map:SetExtent(MAP_W, MAP_H + MAP_TOP)
-    ui.map:RemoveAllAnchors()
-    ui.map:AddAnchor("TOPLEFT", "UIParent", state.mapX, state.mapY)
     ui.mapImage:SetExtent(MAP_W, MAP_H)
     ui.mapPad:SetExtent(MAP_W, MAP_H)
+    ui.mapHead:SetExtent(MAP_W - 36 - HEAD_END, MAP_TOP)
+    ui.lineRight:SetExtent(3, MAP_H)
+    ui.lineDown:SetExtent(MAP_W, 3)
+    ui.edgeRight:SetExtent(8, MAP_H - GRIP)
+    ui.edgeDown:SetExtent(MAP_W - GRIP, 8)
     ui.mapClose:RemoveAllAnchors()
     ui.mapClose:AddAnchor("TOPLEFT", ui.map, MAP_W - 34, 4)
-    ui.sizeButton:SetText("Size " .. size)
+    return sw, sh
+end
+
+-- At its place, or nearer to the middle when it would stick out of the screen.
+local function placeMap()
+    local sw, sh = setMapSize(state.mapW, state.mapH)
+    state.mapX = math.floor(math.max(0, math.min(state.mapX, sw - MAP_W)))
+    state.mapY = math.floor(math.max(0, math.min(state.mapY, sh - MAP_H - MAP_TOP)))
+    ui.map:RemoveAllAnchors()
+    ui.map:AddAnchor("TOPLEFT", "UIParent", state.mapX, state.mapY)
+end
+
+-- A part of the edge that sizes the window while it is dragged.
+local function makeEdge(win, id, point, x, y, wide, high)
+    local edge = win:CreateChildWidget("emptywidget", id .. idSuffix, 0, true)
+    edge:SetExtent(GRIP, GRIP)
+    edge:AddAnchor(point, win, x, y)
+    pcall(function() edge:EnableDrag(true) end)
+    edge:SetHandler("OnDragStart", guarded(function()
+        local mx, my = mousePos()
+        if not mx then return end
+        ui.sizing = {x = mx, y = my, w = MAP_W, h = MAP_H, wide = wide, high = high,
+            midX = ui.viewX + ui.viewW / 2, midY = ui.viewY + ui.viewH / 2}
+    end))
+    edge:SetHandler("OnDragStop", guarded(function()
+        ui.sizing = nil
+        save()
+    end))
+    edge:Show(true)
+    return edge
 end
 
 local function createMap()
@@ -1032,6 +1087,7 @@ local function createMap()
     ui.mapImage:Show(true)
     makeLabel(win, "ht_map_title", "Timers", 10, 7, 60, 20, 16)
     makeHandle(win, "ht_map_drag", 74, MAP_TOP, function(x, y) state.mapX, state.mapY = x, y end)
+    ui.mapHead = makeHandle(win, "ht_map_drag2", 100, MAP_TOP, function(x, y) state.mapX, state.mapY = x, y end, HEAD_END)
     makeButton(win, "ht_zoom_out", "-", 76, 4, 30, 26, function() zoomBy(-1) end)
     makeButton(win, "ht_zoom_in", "+", 108, 4, 30, 26, function() zoomBy(1) end)
     makeButton(win, "ht_map_me", "Me", 142, 4, 44, 26, function()
@@ -1050,14 +1106,6 @@ local function createMap()
         save()
     end)
     ui.groundButton:SetText(state.ground and "Ground labels: On" or "Ground labels: Off")
-    ui.sizeButton = makeButton(win, "ht_size", "", 430, 4, 70, 26, function()
-        local before = state.mapSize
-        state.mapSize = before % #MAP_SIZES + 1
-        applySize()
-        if state.mapSize == before then state.mapSize = 1 applySize() end
-        save()
-        refresh()
-    end)
     ui.mapClose = makeButton(win, "ht_map_x", "X", MAP_W - 34, 4, 27, 26, function()
         state.mapOpen = false
         win:Show(false)
@@ -1089,7 +1137,20 @@ local function createMap()
     if not ok or type(installed) ~= "table" then
         makeLabel(win, "ht_no_map", "Install the addon Open Sat Navigation for the map picture.", 10, MAP_TOP + 6, MAP_W - 20, 20, 13)
     end
-    applySize()
+    -- over the picture and the marks, so created last
+    ui.lineRight = win:CreateColorDrawable(0.45, 0.3, 0.15, 0.9, "overlay")
+    ui.lineRight:AddAnchor("TOPRIGHT", win, 0, MAP_TOP)
+    ui.lineDown = win:CreateColorDrawable(0.45, 0.3, 0.15, 0.9, "overlay")
+    ui.lineDown:AddAnchor("BOTTOMLEFT", win, 0, 0)
+    local corner = win:CreateImageDrawable("ht_map_corner" .. idSuffix, "overlay")
+    corner:SetExtent(GRIP, GRIP)
+    corner:SetTexture(IMAGES .. "grip.png")
+    corner:AddAnchor("BOTTOMRIGHT", win, 0, 0)
+    corner:Show(true)
+    ui.edgeRight = makeEdge(win, "ht_edge_right", "TOPRIGHT", 0, MAP_TOP, true, false)
+    ui.edgeDown = makeEdge(win, "ht_edge_down", "BOTTOMLEFT", 0, 0, false, true)
+    makeEdge(win, "ht_edge_corner", "BOTTOMRIGHT", 0, 0, true, true)
+    placeMap()
     win:Show(false)
 end
 
@@ -1110,8 +1171,22 @@ local function panMap()
     if not x then return end
     local l = LEVELS[state.zoom]
     local before, beforeY = ui.viewX, ui.viewY
-    setView(ui.pan.viewX - (x - ui.pan.x) * l.viewW / MAP_W, ui.pan.viewY - (y - ui.pan.y) * l.viewH / MAP_H)
+    setView(ui.pan.viewX - (x - ui.pan.x) * ui.viewW / MAP_W, ui.pan.viewY - (y - ui.pan.y) * ui.viewH / MAP_H)
     if before ~= ui.viewX or beforeY ~= ui.viewY then refreshMap(sorted()) end
+end
+
+local function sizeMap()
+    local z = ui.sizing
+    if not z then return end
+    if not state.mapOpen then ui.sizing = nil return end
+    local x, y = mousePos()
+    if not x then return end
+    local w, h = MAP_W, MAP_H
+    setMapSize(z.wide and z.w + x - z.x or z.w, z.high and z.h + y - z.y or z.h)
+    if w == MAP_W and h == MAP_H then return end
+    fitView()
+    setView(z.midX - ui.viewW / 2, z.midY - ui.viewH / 2)
+    refreshMap(sorted())
 end
 
 -- ============================================================ on the ground
@@ -1283,12 +1358,10 @@ local function createMapList()
     local handle = makeHandle(win, "ht_list_drag", LIST_W - 74, 28)
     handle:SetHandler("OnDragStop", guarded(function()
         win:StopMovingOrSizing()
-        local ok, x, y, mx, my, w, h = pcall(function()
-            local a, b = win:GetEffectiveOffset()
-            local c, d = ui.gameMap:GetEffectiveOffset()
-            return a, b, c, d, ui.gameMap:GetWidth(), ui.gameMap:GetHeight()
-        end)
-        if ok and tonumber(x) and tonumber(mx) and tonumber(w) and w > 0 and tonumber(h) and h > 0 then
+        local x, y = placeOf(win)
+        local mx, my = placeOf(ui.gameMap)
+        local ok, w, h = pcall(function() return ui.gameMap:GetWidth(), ui.gameMap:GetHeight() end)
+        if ok and x and mx and tonumber(w) and w > 0 and tonumber(h) and h > 0 then
             state.listX = math.max(0, math.min(0.95, (x - mx) / w))
             state.listY = math.max(0, math.min(0.95, (y - my) / h))
             save()
@@ -1403,6 +1476,7 @@ local function onUpdate()
         refresh()
     end
     panMap()
+    sizeMap()
     drawGround()
 end
 
@@ -1437,6 +1511,12 @@ addon.OnUnload = OnUnload
 -- The Addons window's settings button brings the list back if it got lost.
 addon.OnSettingToggle = guarded(function()
     state.x, state.y, state.compact, state.notMap = 300, 200, false, ""
+    state.mapX, state.mapY, state.mapW, state.mapH = 500, 120, 780, 836
+    if ui.map then
+        placeMap()
+        fitView()
+        centerOn(sextant())
+    end
     ui.hud:RemoveAllAnchors()
     ui.hud:AddAnchor("TOPLEFT", "UIParent", state.x, state.y)
     save()
