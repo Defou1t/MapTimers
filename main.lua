@@ -9,7 +9,7 @@ local addon = {
     name = "Map Timers",
     author = "Ako/Defou1t",
     desc = "Countdowns for larders, trees and crops, always on screen and on a map.",
-    version = "1.12.0"
+    version = "1.13.2"
 }
 
 local DATA_FILE = "map_timers_data.lua"
@@ -44,7 +44,7 @@ local C = {
     CONTENT_STEP = 40,       -- so many in a second
     MAX_PACKS = 40,          -- timers of packs, besides MAX_TIMERS
     PACK_SECS = 7200,        -- a pack that melts or spoils: 2 h from when it was made
-    GROUND_SECS = 1200,      -- and 20 min lying on the ground
+    GROUND_SECS = 1200,      -- and 20 min lying on the ground, where nothing else is known
     PACK_DAY = 86400,        -- a longer time on an item is not such a pack
     BACK_MS = 250,           -- how often the back is looked at
     TAP_MS = 450,            -- two presses of the key within this
@@ -57,6 +57,8 @@ local C = {
     PACK_NEAR = 6,           -- metres: a pack pointed at this near is the one put down here
     SAME_OBJECT = 60,        -- metres: old timers stand where you stood, not at the object
     ICEBERG_SECS = 3600,     -- an iceberg stays an hour
+    ICE_BUFF = 16324,        -- "Drift Ice": the buff that counts that hour down
+    MAX_BUFFS = 40,          -- buffs of a target looked through at most
     CODE_MAX = 150,          -- letters in one shared code: a chat message takes about 160
     SHARE_ROWS = 10,         -- timers on one page of the share window
     CAST_MS = 4000,          -- a cast this recent explains what happened to the pack
@@ -71,6 +73,8 @@ local state = {
     offers = true,           -- codes of others in the chat are offered
     recordKey = "ctrl",      -- pressed twice over an object: its timer starts (shift / ctrl / alt / off)
     lifeSeconds = false,     -- the game's lifeSpan of an item was seen to run in seconds
+    -- how long a pack of this name lies on the ground: {name, secs}, learned
+    lies = {{name = "Fish Food Supply Pack", secs = 900}},
     places = {},             -- marks without a time (scarecrows): {id, name, lon, lat, x, y, z, kind}
     -- quick buttons of the form: the names used last, with their time
     recent = {{name = "Forest", secs = 1800}, {name = "Crops", secs = 10800}, {name = "Larders", secs = 0},
@@ -89,9 +93,10 @@ local state = {
 
 -- Small round pictures, guessed from the name and changed in the form. Lua's
 -- lower() knows Latin letters only: Russian words are given without the first.
-local KINDS = {"clock", "larder", "tree", "stump", "crop", "flower", "geode", "animal", "farm", "pack"}
+local KINDS = {"clock", "larder", "tree", "stump", "crop", "flower", "geode", "animal", "farm", "pack", "ice"}
 local KIND_WORDS = {
-    {"geode", "iceberg"},
+    {"pack", "dropped "},
+    {"ice", "iceberg", "drift ice", "йсберг"},
     {"farm", "scarecrow", "farm", "garden", "угал", "ферм", "Ферм"},
     {"larder", "larder", "cheese", "honey", "aging", "авес", "сыр", "Сыр", "мед", "Мед"},
     {"stump", "forest", "stump", "trunk", "пен", "Пен", "лес", "Лес"},
@@ -236,6 +241,25 @@ local function goodKind(kind, name)
     return guessKind(name)
 end
 
+-- How long a pack of this name lies on the ground: told by its description or
+-- by the tooltip of one that was put down here. True: that was news.
+function ui.learnGround(name, secs)
+    for _, p in ipairs(state.lies) do
+        if p.name == name then
+            local news = p.secs ~= secs
+            p.secs = secs
+            return news
+        end
+    end
+    state.lies[#state.lies + 1] = {name = name, secs = secs}
+    return true
+end
+
+function ui.groundSecs(name)
+    for _, p in ipairs(state.lies) do if p.name == name then return p.secs end end
+    return C.GROUND_SECS
+end
+
 local function load()
     local ok, loaded = pcall(api.File.Read, api.File, DATA_FILE)
     if not ok or type(loaded) ~= "table" then ok, loaded = pcall(api.File.Read, api.File, OLD_DATA_FILE) end
@@ -255,7 +279,7 @@ local function load()
                 from = type(t.from) == "string" and t.from or nil,
                 warned = tonumber(t.warned), kind = goodKind(t.kind, cleanName(t.name)),
                 pack = type(t.pack) == "string" and t.pack or nil, where = t.where, exact = t.exact == true or nil, spot = t.spot == true or nil, fragile = t.fragile == true or nil,
-                ghi = tonumber(t.ghi) and tonumber(t.glo) and tonumber(t.ghi), glo = tonumber(t.glo)}
+                ghi = tonumber(t.ghi) and tonumber(t.glo) and tonumber(t.ghi), glo = tonumber(t.glo), gsecs = tonumber(t.gsecs)}
         end
     end
     for _, t in ipairs(type(loaded.places) == "table" and loaded.places or {}) do
@@ -270,6 +294,9 @@ local function load()
         if type(p) == "table" and type(p.name) == "string" and tonumber(p.secs) then
             state.packs[#state.packs + 1] = {name = p.name, secs = tonumber(p.secs)}
         end
+    end
+    for _, p in ipairs(type(loaded.lies) == "table" and loaded.lies or {}) do
+        if type(p) == "table" and type(p.name) == "string" and tonumber(p.secs) then ui.learnGround(p.name, tonumber(p.secs)) end
     end
     if type(loaded.recent) == "table" and loaded.recent[1] then
         state.recent = {}
@@ -415,11 +442,24 @@ local function placeAtSpot(t, spot)
     t.lon, t.lat, t.x, t.y, t.z = spot.lon, spot.lat, spot.x, spot.y, spot.z
 end
 
+-- For a unit that UnitName does not name: by its number, else by its buff.
+function ui.targetName()
+    local ok, id = pcall(function() return api.Unit:GetUnitId("target") end)
+    if not ok or not id then return nil end
+    local okName, name = pcall(function() return api.Unit:GetUnitNameById(id) end)
+    if okName and type(name) == "string" and name ~= "" then return name end
+    local okInfo, info = pcall(function() return api.Unit:GetUnitInfoById(id) end)
+    if okInfo and type(info) == "table" and type(info.name) == "string" and info.name ~= "" then return info.name end
+    local _, own = ui.iceLife("no name")
+    return own and "Drift Ice" or nil
+end
+
 -- The unit you have targeted (an iceberg, say): its name and its place, from
 -- how far it is from you in the world. No place = the game does not tell it.
 local function targetSpot()
     local ok, name = pcall(function() return api.Unit:UnitName("target") end)
-    if not ok or type(name) ~= "string" or name == "" then return nil end
+    if not ok or type(name) ~= "string" or name == "" then name = ui.targetName() end
+    if not name then return nil end
     local okMe, me = pcall(function() return api.Unit:UnitName("player") end)
     if okMe and me == name then return nil end
     name = cleanName(name)
@@ -432,6 +472,44 @@ local function targetSpot()
     local dx, dy = a - px, b - py
     if dx * dx + dy * dy > 1000 * 1000 then return name end
     return name, {x = a, y = b, z = c, lon = lon and lon + dx / C.SEC_M, lat = lon and lat + dy / C.SEC_M}
+end
+
+function ui.isIce(name)
+    name = name:lower()
+    return name:find("iceberg", 1, true) ~= nil or name:find("drift ice", 1, true) ~= nil
+end
+
+-- How long the targeted ice still stands: the time left of its own buff, else
+-- of its longest one. timeLeft is in milliseconds. The second result: it has
+-- the buff of drift ice.
+function ui.iceLife(name)
+    local okCount, count = pcall(function() return api.Unit:UnitBuffCount("target") end)
+    count = math.min(tonumber(okCount and count) or 0, C.MAX_BUFFS)
+    local best, own, seen = nil, false, {}
+    for i = 1, count do
+        local ok, buff = pcall(function() return api.Unit:UnitBuff("target", i) end)
+        if ok and type(buff) == "table" then
+            local left = (tonumber(buff.timeLeft) or 0) / 1000
+            seen[#seen + 1] = tostring(buff.buff_id) .. "=" .. tostring(buff.timeLeft)
+            if left <= 0 or left > C.PACK_DAY then left = nil end
+            if tonumber(buff.buff_id) == C.ICE_BUFF then own, best = true, left or best break end
+            if left and (not best or left > best) then best = left end
+        end
+    end
+    if ui.iceNoted ~= name then
+        ui.iceNoted = name
+        ui.notePack("target '" .. name .. "' buffs: " .. (#seen > 0 and table.concat(seen, " ") or "none"))
+    end
+    return best, own
+end
+
+-- The targeted ice in the form of an object pointed at, or nil.
+function ui.targetIce()
+    local name, spot = targetSpot()
+    if not name then return nil end
+    local life, own = ui.iceLife(name)
+    if not own and not ui.isIce(name) then return nil end
+    return {name = name, secs = life, ms = nowMs(), spot = spot, ice = true}
 end
 
 local function findTimer(id)
@@ -837,6 +915,29 @@ local function savePlace()
     refresh()
 end
 
+-- The form for the unit you have targeted: its name, place and, for ice, time.
+function ui.fillTarget()
+    local name, spot = targetSpot()
+    if not name then return end
+    ui.notePack("target '" .. name .. "' " .. (spot and string.format("%.0f %.0f %.0f", spot.x, spot.y, spot.z) or "has no place"))
+    ui.edits.ht_name:SetText(name)
+    ui.formExact, ui.formKind, ui.formPack, ui.formSpot = nil, nil, nil, spot
+    local life, ice = ui.iceLife(name)
+    ice = ice or ui.isIce(name)
+    if ice then ui.formKind = "ice" else life = nil end
+    local secs = life or ice and C.ICEBERG_SECS or 0
+    for _, r in ipairs(state.recent) do
+        if r.name == name then
+            if not ice then secs, ui.formKind = r.secs, r.kind end
+            break
+        end
+    end
+    fillTime(secs)
+    if life then ui.formExact = {secs = life, ms = nowMs(), text = typed(), spot = spot} end
+    ui.placeLabel:SetText(spot and "Place: " .. cut(name, 20) or "Place unknown, so where you stand")
+    refreshKinds()
+end
+
 local FORM_W, FORM_H = 330, 428
 local share = {}             -- timers for others, defined below
 local board = {}             -- the full list, too
@@ -865,17 +966,17 @@ local function createForm()
     -- the picture: a click chooses it, the frame shows the one in use
     ui.kindFrames = {}
     for i, kind in ipairs(KINDS) do
-        local x = 13 + (i - 1) * 31
+        local x = 12 + (i - 1) * 28
         local frame = win:CreateColorDrawable(0.75, 0.2, 0.05, 0.9, "background")
-        frame:SetExtent(30, 30)
+        frame:SetExtent(28, 30)
         frame:AddAnchor("TOPLEFT", win, x - 1, 136)
         ui.kindFrames[i] = frame
-        local picture = makePicture(win, "ht_kind_p" .. i, x + 1, 138, 26)
+        local picture = makePicture(win, "ht_kind_p" .. i, x, 138, 26)
         setPicture(picture, kind)
         picture:Show(true)
         -- a button without a skin over the picture takes the click
         local button = win:CreateChildWidget("button", "ht_kind" .. i .. idSuffix, 0, true)
-        button:SetExtent(30, 30)
+        button:SetExtent(28, 30)
         button:RemoveAllAnchors()
         button:AddAnchor("TOPLEFT", win, x - 1, 136)
         button:SetHandler("OnClick", guarded(function()
@@ -911,20 +1012,7 @@ local function createForm()
         refresh()
     end)
     -- a new timer or mark goes to the targeted unit instead of to you
-    ui.targetButton = makeButton(win, "ht_target", "At target", FORM_W - 94, 238, 80, 26, function()
-        local name, spot = targetSpot()
-        if not name then return end
-        ui.notePack("target '" .. name .. "' " .. (spot and string.format("%.0f %.0f %.0f", spot.x, spot.y, spot.z) or "has no place"))
-        ui.edits.ht_name:SetText(name)
-        ui.formExact, ui.formKind, ui.formPack, ui.formSpot = nil, nil, nil, spot
-        local secs = name:lower():find("iceberg", 1, true) and C.ICEBERG_SECS or 0
-        for _, r in ipairs(state.recent) do
-            if r.name == name then secs, ui.formKind = r.secs, r.kind break end
-        end
-        fillTime(secs)
-        ui.placeLabel:SetText(spot and "Place: " .. cut(name, 20) or "Place unknown, so where you stand")
-        refreshKinds()
-    end)
+    ui.targetButton = makeButton(win, "ht_target", "At target", FORM_W - 94, 238, 80, 26, ui.fillTarget)
     makeButton(win, "ht_save", "Start", 14, 278, 146, 30, saveForm)
     ui.mapButton = makeButton(win, "ht_form_map", "On the map", 170, 278, 146, 30, function() showMap(ui.formId) end)
     ui.removeButton = makeButton(win, "ht_remove", "Remove", 14, 316, 146, 30, function()
@@ -978,7 +1066,7 @@ local function openForm(id)
     if not ui.form then createForm() end
     local t = id and findAny(id)
     ui.formId = t and id or nil
-    ui.formSpot = nil
+    ui.formSpot, ui.iceFilled = nil, false
     ui.formExact, ui.removeAsked, ui.formKind, ui.formPack = nil, nil, t and t.kind or nil, nil
     ui.setWarnTexts()
     ui.formTitle:SetText(not t and "New timer" or t.hi and "Timer" or "Place")
@@ -1002,6 +1090,9 @@ local function openForm(id)
         -- still running: the time left; ready: the full time again
         fillTime(left > 0 and left or t.secs or 0)
         if left > 0 then ui.formExact = {secs = left, ms = nowMs(), text = typed(), running = true} end
+    elseif ui.targetIce() then
+        ui.iceFilled = true
+        ui.fillTarget()                      -- ice is targeted for a reason: no button needed
     elseif useHover() then
         ui.formExact.text = typed()
     else
@@ -1781,6 +1872,24 @@ local LEVELS = {
     [6] = level("ns-zoom-3.png", 3819, 4047, 72, 1),
 }
 
+function ui.findPictures()
+    -- 1.8.1 made .dds files of the .png ones: since 1.8.0 that addon lists
+    -- its pictures itself, and they are known by their width
+    local ok, layout = pcall(require, "WorldSatNav/ui/maplayout")
+    local names = {}
+    pcall(function()
+        for _, l in ipairs(layout.standard.levels) do
+            if type(l.texture) == "string" then names[l.width] = l.texture end
+        end
+    end)
+    -- no such list: an older one, unless nothing of it can be asked at all
+    local old = not ok and pcall(require, "WorldSatNav/core/coordinates")
+    for i = 0, #LEVELS do
+        local l = LEVELS[i]
+        l.texture = names[l.w] or l.texture:gsub("%.%a+$", old and ".png" or ".dds")
+    end
+end
+
 -- The picture is drawn a little off in places (50-110 points in the east of
 -- Haranya). Open Sat Navigation keeps measured spots, {sextant, point on the
 -- largest picture}; what the plain formula misses there is spread around them
@@ -2200,6 +2309,7 @@ end
 
 local function createMap()
     loadAnchors()
+    ui.findPictures()
     local win = makeWindow("ht_map", MAP_W, MAP_H + MAP_TOP, state.mapX, state.mapY)
     ui.map = win
     ui.mapImage = win:CreateImageDrawable("ht_map_image" .. idSuffix, "background")
@@ -2685,7 +2795,7 @@ local packNotes, packSeen = {}, {}
 ui.packNotes = packNotes
 
 local function notePack(text)
-    if #packNotes >= 80 then return end
+    if #packNotes >= 120 then table.remove(packNotes, 1) end
     packNotes[#packNotes + 1] = string.format("%.1f ", nowMs() / 1000) .. text
     pcall(api.File.Write, api.File, DEBUG_FILE, {tooltips = journal, windows = ui.windows, packs = packNotes})
 end
@@ -2724,10 +2834,11 @@ local function setLife(t, secs, exact)
 end
 
 local function setWhere(t, where)
-    t.where, t.ghi, t.glo = where, nil, nil
+    t.where, t.ghi, t.glo, t.gsecs = where, nil, nil, nil
     t.lon, t.lat, t.x, t.y, t.z = nil, nil, nil, nil, nil
     if where == "ground" then
-        t.ghi, t.glo = dueIn(C.GROUND_SECS)
+        t.gsecs = ui.groundSecs(t.pack)
+        t.ghi, t.glo = dueIn(t.gsecs)
         placeHere(t)
     end
     skipWarnings(t, secondsLeft(t) or C.PACK_SECS)
@@ -2737,14 +2848,16 @@ end
 local function knownPack(name, life)
     local best, bestBy
     local function offer(t, by) if not best or by < bestBy then best, bestBy = t, by end end
-    if life then             -- the game's own time tells them apart
+    local cast = lastCast and nowMs() - lastCast.ms <= C.CAST_MS and lastCast.name or nil
+    -- taken from where they are given out: a new one, however alike the times
+    local fresh = cast and (cast == "Craft" or cast:find("^Get ") or cast:find("^Carry ") or cast:find("^Pick Up "))
+    if life and not fresh then      -- the game's own time tells them apart
         for _, t in ipairs(state.timers) do
             local off = t.pack == name and t.exact and math.abs((secondsLeft(t, true) or 0) - life)
             if off and off <= 10 then offer(t, off) end
         end
         if best then return best end
     end
-    local cast = lastCast and nowMs() - lastCast.ms <= C.CAST_MS and lastCast.name or nil
     local here = {}
     placeHere(here)
     for _, t in ipairs(state.timers) do
@@ -2793,7 +2906,8 @@ local function leftBack(t)
     local ms = nowMs()
     local cast = lastCast and ms - lastCast.ms <= C.CAST_MS and lastCast.name or nil
     local where
-    if cast then where = cast == "Drop Specialty" and "ground" or "stored"
+    -- "Drop Specialty", "Drop Pure Ice Pack": every kind may have its own
+    if cast then where = cast:find("^Drop ") and "ground" or "stored"
     else where = ms - lastInteractMs < 2500 and "sold" or "ground" end   -- without a cast: handed in, or you fell
     lastCast = nil
     notePack(string.format("'%s' left the back: %s (cast %s)", t.pack, where, tostring(cast)))
@@ -2828,6 +2942,9 @@ local function trackBack()
             describe(info)
             local known = packLife(name)
             local sure = state.lifeSeconds and life or nil
+            local count, unit = tostring(info.description):lower():match("dropped.-disappear after (%d+) (%a+)")
+            local unitSecs = unit and (unit:find("^hour") and 3600 or unit:find("^minute") and 60)
+            if unitSecs and tonumber(count) > 0 then ui.learnGround(name, tonumber(count) * unitSecs) end
             onBack.fragile = type(info.description) == "string" and info.description:lower():find("immediately if unloaded", 1, true) ~= nil
             if known or sure then onBack.id = startPack(name, sure, sure or known, onBack.fragile) end
             notePack(string.format("'%s' on the back: lifeSpan %s %s, cast %s, timer %s", name, tostring(info.lifeSpan),
@@ -2873,6 +2990,11 @@ refresh = function()
             or pack and "On your back: " .. cut(pack, 20) or "Point at an object to take its time")
         ui.hoverButton:Show(left ~= nil or pack ~= nil)
         ui.targetButton:Show(not ui.formId and targetSpot() ~= nil)
+        -- targeted only after the window was opened, and nothing typed yet
+        if not ui.formId and not ui.iceFilled and not tostring(ui.edits.ht_name:GetText() or ""):match("%S") and ui.targetIce() then
+            ui.iceFilled = true
+            ui.fillTarget()
+        end
         refreshKinds()
     end
 end
@@ -2921,12 +3043,20 @@ end
 -- whose time on the ground fits best. True: it was such a pack.
 function ui.recordPack(p, left)
     local at = {}
+    -- lying there it is called "Dropped Fish Food Supply Pack"
+    local called = share.name(p.name):gsub("^Dropped ", "")
     placeAtSpot(at, p.spot)
     local best, bestBy
     for _, t in ipairs(state.timers) do
-        local far = t.pack and share.name(t.pack) == share.name(p.name) and t.where == "ground" and apart(t, at)
+        local far = t.pack and share.name(t.pack) == called and t.where == "ground" and apart(t, at)
         if far and far <= C.PACK_NEAR then
             local by = math.abs((groundLeft(t) or 0) - left) + far
+            -- fits none as believed: perhaps this kind lies for another whole 5 min
+            local whole = left + (t.gsecs or C.GROUND_SECS) - (groundLeft(t) or 0)
+            local off = math.abs(whole - math.floor(whole / 300 + 0.5) * 300)
+            local own = math.abs((secondsLeft(t, true) or 0) - left)     -- or it is the pack's own time
+            if by > 30 and own <= 120 then by = math.min(by, 30 + own / 100)
+            elseif by > 30 and off <= 15 and whole <= 3700 then by = 31.5 + off end
             if not best or by < bestBy then best, bestBy = t, by end
         end
     end
@@ -2935,6 +3065,20 @@ function ui.recordPack(p, left)
     if math.abs(life - left) <= 120 and math.abs((groundLeft(best) or 0) - left) > 120 then
         setLife(best, left, true)            -- the tooltip tells its own time, not that on the ground
     else
+        -- the whole time on the ground, when it was not the one believed
+        local was = best.gsecs or C.GROUND_SECS
+        local whole = left + was - (groundLeft(best) or left)
+        local round = math.floor(whole / 300 + 0.5) * 300
+        if round > 0 and round <= 3600 and round ~= was and math.abs(whole - round) <= 15 and ui.learnGround(best.pack, round) then
+            notePack(string.format("'%s' lies %d s on the ground", best.pack, round))
+            for _, t in ipairs(state.timers) do
+                if t ~= best and t.pack == best.pack and t.ghi and (t.gsecs or C.GROUND_SECS) == was then
+                    t.ghi, t.glo = dueIn(groundLeft(t) + round - was)
+                    t.gsecs = round
+                end
+            end
+            best.gsecs = round
+        end
         best.ghi, best.glo = dueIn(left)
     end
     best.lon, best.lat, best.x, best.y, best.z = at.lon, at.lat, at.x, at.y, at.z
@@ -2949,16 +3093,20 @@ end
 -- at once, without a way to the + over other objects.
 local function record()
     local p = pointed
-    if not p or nowMs() - p.ms > C.HOVER_MS then return end
+    local ice = ui.targetIce()
+    if p and nowMs() - p.ms > C.HOVER_MS then p = nil end
     local ok, mx, my = pcall(function() return api.Input:GetMousePos() end)
     mx, my = tonumber(ok and mx), tonumber(ok and my)
-    if mx and my and p.mx and p.my and (math.abs(mx - p.mx) > C.STILL or math.abs(my - p.my) > C.STILL) then return end
+    if p and mx and my and p.mx and p.my and (math.abs(mx - p.mx) > C.STILL or math.abs(my - p.my) > C.STILL) then p = nil end
+    -- nothing with a time under the mouse: the targeted ice
+    if not p or not p.secs then p = ice or p end
+    if not p then return end
     if not p.secs then return showToast(cut(p.name, 24) .. ": the game tells no time for it") end
     local left = p.secs - (nowMs() - p.ms) / 1000
     local hi, lo = dueIn(left)
     if left <= 0 or not hi then return end
     if ui.recordPack(p, left) then return end
-    local t = {id = state.nextId, name = p.name, kind = guessKind(p.name), hi = hi, lo = lo, told = false,
+    local t = {id = state.nextId, name = p.name, kind = p.ice and "ice" or guessKind(p.name), hi = hi, lo = lo, told = false,
         secs = math.floor(left + 0.5)}
     placeAtSpot(t, p.spot)
     for _, o in ipairs(state.timers) do
@@ -2971,7 +3119,7 @@ local function record()
             refresh()
             return showToast("Already in the list, place corrected")
         end
-        if o.name == t.name and not o.pack and off <= 5 and far < 15 then
+        if o.name == t.name and not o.pack and off <= 5 and far < (p.ice and not p.spot and 100 or 15) then
             return showToast("Already in the list: " .. cut(t.name, 24))
         end
     end

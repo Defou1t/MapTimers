@@ -1,4 +1,4 @@
-Map Timers 1.12.0 - Ako/Defou1t
+Map Timers 1.13.2 - Ako/Defou1t
 
 Countdowns for larders, trees, geodes, crops - anything, anywhere. The list
 with the time left is always on screen, and every timer keeps its place.
@@ -23,7 +23,10 @@ does not tell addons where your scarecrows are, so they are marked by hand.
 Some areas have no coordinates (sextant). A timer or mark made there is shown on the
 ground when you are near, but cannot be on the map.
 
-A thing that can be targeted (an iceberg): target it, press +, "At target". Its name and
+Drift ice (icebergs): target it and press Ctrl twice. The timer gets the time left of the
+ice's own buff, to the second, and its place. Or target it and press +: all is filled in.
+
+Another thing that can be targeted: target it, press +, "At target". Its name and
 its place are filled in, for an iceberg also 1 hour (change it if it stands there
 longer). Then Start, or "Place, no timer".
 
@@ -41,7 +44,9 @@ once they lie on the ground. Such a pack gets a timer by itself when it comes on
 back; packs of one kind share a line (x5) with the time of the oldest. On the ground
 it has two lines: its own 2 hours, and below in orange "- on the ground", the 20
 minutes. The place is on the map; picked up, the second line goes away.
-The 20 minutes start by themselves. For the exact time point at the lying pack and
+Fish Food Supply Packs lie 15 minutes; where the item's text tells another time that one is
+used, and what the tooltip of a lying pack shows is remembered for its kind.
+The time on the ground starts by itself. For the exact time point at the lying pack and
 press Ctrl twice: it goes into the same timer, which also moves to that spot.
 Another kind of pack: with it on your back press +, "On your back: ..." - Use, Start.
 From then on it is timed by itself; Remove while it is on your back ends that.
