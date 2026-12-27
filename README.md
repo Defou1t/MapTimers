@@ -11,7 +11,7 @@ Countdown timers for anything, set anywhere in the world: larders, trees, geodes
 - **New timer in a second:** point at an object and press **Ctrl twice**. Its name, time and place are taken from the game's tooltip, when it shows a time. The key can be changed or switched off.
 - **New timer by hand:** stand at the place, press **+**, type a name and time or use a quick button. "At target" takes the place of the thing you target, an iceberg for example.
 - **Marks without a time** for scarecrows, houses, any spot.
-- **Packs that melt or spoil** (ice, sushi, fish) are timed by themselves when they come on your back. Put on the ground, a pack also gets the countdown for lying there.
+- **Packs that melt or spoil** (ice, sushi, fish) are timed by themselves when they come on your back. Put on the ground, ice and sushi also get the countdown for lying there.
 - **Warnings** an hour, 10 and 5 minutes before, each can be switched off.
 - **Ready:** a window with a sound. **Again** starts the same timer at the same place. Timers that finished while you were offline are shown at the next login.
 - **Map** with you and the timers, 7 zoom levels, in a window you can stretch. The timer under the mouse stands out; a click on a heap of timers opens a list to choose from.
@@ -29,7 +29,7 @@ See `README.txt` for the full manual. It is in English.
 - **Таймер за секунду:** наведи мышь на объект и дважды нажми **Ctrl**. Имя, время и место возьмутся из подсказки игры, если в ней есть время. Клавишу можно сменить или отключить.
 - **Таймер вручную:** встань у места, нажми **+**, введи имя и время или нажми быструю кнопку. «At target» берёт место того, что у тебя в цели, например айсберга.
 - **Метки без времени** для пугал, домов и любых мест.
-- **Паки, которые тают или портятся** (лёд, суши, рыба), отсчитываются сами, как только окажутся на спине. У пака на земле появляется и второй отсчёт: сколько ему ещё лежать.
+- **Паки, которые тают или портятся** (лёд, суши, рыба), отсчитываются сами, как только окажутся на спине. У льда и суши на земле появляется и второй отсчёт: сколько паку ещё лежать.
 - **Предупреждения** за час, 10 и 5 минут, каждое отключается.
 - **Готово:** окно со звуком. **Again** запускает тот же таймер на том же месте. Что закончилось, пока ты был не в игре, покажется при входе.
 - **Карта** с тобой и таймерами: 7 масштабов, окно растягивается. Таймер под мышкой выделяется, а клик по куче таймеров открывает список для выбора.
