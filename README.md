@@ -2,18 +2,23 @@
 
 ArcheAge Classic addon by **Ako/Defou1t** (beta).
 
-Countdown timers for anything, set anywhere in the world: larders, trees, geodes, crops, respawns. The list with the time left is always on screen, and every timer remembers its place.
+Countdown timers for anything, set anywhere in the world: larders, trees, geodes, crops, icebergs, trade packs that melt or spoil. The time left is always on screen, every timer remembers its place, and timers can be shared with other players.
 
-Таймеры для чего угодно в любом месте мира: навесы, деревья, жеоды, урожай, респауны. Список с оставшимся временем всегда на экране, и каждый таймер помнит своё место. Описание на русском — ниже.
+Таймеры для чего угодно в любом месте мира: навесы, деревья, жеоды, урожай, айсберги, паки, которые тают или портятся. Оставшееся время всегда на экране, каждый таймер помнит своё место, и таймерами можно делиться. Описание на русском — ниже.
 
 ## Features
 
-- **New timer:** stand at the place and press **+**. Point at the object first and its name and remaining time are filled in, when the game's tooltip has a time. Otherwise type them or use a quick button.
-- **Pictures** for larders, trees, stumps, crops, flowers, geodes and animals. They are guessed from the name and can be changed.
+- **New timer in a second:** point at an object and press **Ctrl twice**. Its name, time and place are taken from the game's tooltip, when it shows a time. The key can be changed or switched off.
+- **New timer by hand:** stand at the place, press **+**, type a name and time or use a quick button. "At target" takes the place of the thing you target, an iceberg for example.
+- **Marks without a time** for scarecrows, houses, any spot.
+- **Packs that melt or spoil** (ice, sushi, fish) are timed by themselves when they come on your back. Put on the ground, a pack also gets the countdown for lying there.
 - **Warnings** an hour, 10 and 5 minutes before, each can be switched off.
 - **Ready:** a window with a sound. **Again** starts the same timer at the same place. Timers that finished while you were offline are shown at the next login.
-- **Map** with you and the timers, 4 zoom levels, in a window you stretch by its right and lower edges or the corner. "Game map" puts a pin on the game's own map.
-- **Labels on the ground** within 80 m of a timer.
+- **Map** with you and the timers, 7 zoom levels, in a window you can stretch. The timer under the mouse stands out; a click on a heap of timers opens a list to choose from.
+- **Labels on the ground** within 80 m. A click opens the timer, the x below removes it.
+- **List of all timers** on pages, with the distance to each. Choose several to remove or share them together.
+- **Sharing:** the addon makes a code, you paste it in the chat. Players who have Map Timers get an offer to add your timers.
+- **Pictures** for larders, trees, stumps, crops, flowers, geodes, animals, farms and packs.
 
 The map picture comes from the addon [Open Sat Navigation](https://github.com/Madpeterz/WorldSatNav), which has to be installed for it. Everything else works without it.
 
@@ -21,11 +26,16 @@ See `README.txt` for the full manual. It is in English.
 
 ## По-русски
 
-- **Новый таймер:** встань у места и нажми **+**. Если сначала навести мышь на объект, имя и оставшееся время впишутся сами, когда они есть в подсказке игры. Иначе введи их или нажми быструю кнопку.
-- **Иконки** для навесов, деревьев, пней, урожая, цветов, жеод и животных. Подбираются по имени, можно сменить.
+- **Таймер за секунду:** наведи мышь на объект и дважды нажми **Ctrl**. Имя, время и место возьмутся из подсказки игры, если в ней есть время. Клавишу можно сменить или отключить.
+- **Таймер вручную:** встань у места, нажми **+**, введи имя и время или нажми быструю кнопку. «At target» берёт место того, что у тебя в цели, например айсберга.
+- **Метки без времени** для пугал, домов и любых мест.
+- **Паки, которые тают или портятся** (лёд, суши, рыба), отсчитываются сами, как только окажутся на спине. У пака на земле появляется и второй отсчёт: сколько ему ещё лежать.
 - **Предупреждения** за час, 10 и 5 минут, каждое отключается.
 - **Готово:** окно со звуком. **Again** запускает тот же таймер на том же месте. Что закончилось, пока ты был не в игре, покажется при входе.
-- **Карта** с тобой и таймерами: 4 масштаба, окно растягивается за правый и нижний край или за угол. «Game map» ставит метку на карте игры.
-- **Подписи на земле** в пределах 80 м от таймера.
+- **Карта** с тобой и таймерами: 7 масштабов, окно растягивается. Таймер под мышкой выделяется, а клик по куче таймеров открывает список для выбора.
+- **Подписи на земле** в пределах 80 м. Клик открывает таймер, крестик под подписью удаляет.
+- **Список всех таймеров** по страницам, с расстоянием до каждого. Можно отметить несколько и разом удалить или передать.
+- **Передача другим:** аддон делает код, ты вставляешь его в чат. Игрокам с Map Timers придёт предложение добавить твои таймеры.
+- **Иконки** для навесов, деревьев, пней, урожая, цветов, жеод, животных, ферм и паков.
 
 Картинка карты берётся из аддона Open Sat Navigation, он должен быть установлен. Всё остальное работает и без него.
