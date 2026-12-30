@@ -9,7 +9,7 @@ local addon = {
     name = "Map Timers",
     author = "Ako/Defou1t",
     desc = "Countdowns for larders, trees and crops, always on screen and on a map.",
-    version = "1.13.2"
+    version = "1.14.0"
 }
 
 local DATA_FILE = "map_timers_data.lua"
@@ -17,11 +17,10 @@ local OLD_DATA_FILE = "harvest_timers_data.lua"     -- up to 1.1.0 this was "Har
 local OWNER_FILE = "map_timers_owner.lua"
 local DEBUG_FILE = "map_timers_debug.lua"
 local IMAGES = tostring(api.baseDir or "") .. "/MapTimers/images/"
--- The map picture is the one of the addon Open Sat Navigation, read from its
--- own folder when it is installed (nothing of it is copied here).
-local SATNAV_CHECK = "WorldSatNav/data/calibration.dat"
-local ANCHORS_FILE = "WorldSatNav/data/calibration.dat"
-local MAP_IMAGES = tostring(api.baseDir or "") .. "/WorldSatNav/images/map2/"
+-- The map picture and its measured spots come from Open Sat Navigation by
+-- Madpeterz, used here with permission. They are kept in this addon's folder.
+local ANCHORS_FILE = "MapTimers/images/map/calibration.dat"
+local MAP_IMAGES = IMAGES .. "map/"
 
 local C = {
     MAX_TIMERS = 50,
@@ -1861,39 +1860,21 @@ local function level(texture, w, h, factor, divisor)
         perX = 116.44 / divisor / 3600, perY = 115.17 / divisor / 3600}
 end
 local LEVELS = {
-    [0] = level("ns-zoom-1.png", 948, 1017, 1, 4),
-    [1] = level("ns-zoom-2.png", 1897, 2023, 3, 2),
-    [2] = level("ns-zoom-3.png", 3819, 4047, 5, 1),
-    [3] = level("ns-zoom-3.png", 3819, 4047, 9, 1),
+    [0] = level("ns-zoom-1.dds", 948, 1017, 1, 4),
+    [1] = level("ns-zoom-2.dds", 1897, 2023, 3, 2),
+    [2] = level("ns-zoom-3.dds", 3819, 4047, 5, 1),
+    [3] = level("ns-zoom-3.dds", 3819, 4047, 9, 1),
     -- the same picture enlarged: blurred, but timers close together part
     -- (20 points of the window are about 48, 24 and 12 m)
-    [4] = level("ns-zoom-3.png", 3819, 4047, 18, 1),
-    [5] = level("ns-zoom-3.png", 3819, 4047, 36, 1),
-    [6] = level("ns-zoom-3.png", 3819, 4047, 72, 1),
+    [4] = level("ns-zoom-3.dds", 3819, 4047, 18, 1),
+    [5] = level("ns-zoom-3.dds", 3819, 4047, 36, 1),
+    [6] = level("ns-zoom-3.dds", 3819, 4047, 72, 1),
 }
-
-function ui.findPictures()
-    -- 1.8.1 made .dds files of the .png ones: since 1.8.0 that addon lists
-    -- its pictures itself, and they are known by their width
-    local ok, layout = pcall(require, "WorldSatNav/ui/maplayout")
-    local names = {}
-    pcall(function()
-        for _, l in ipairs(layout.standard.levels) do
-            if type(l.texture) == "string" then names[l.width] = l.texture end
-        end
-    end)
-    -- no such list: an older one, unless nothing of it can be asked at all
-    local old = not ok and pcall(require, "WorldSatNav/core/coordinates")
-    for i = 0, #LEVELS do
-        local l = LEVELS[i]
-        l.texture = names[l.w] or l.texture:gsub("%.%a+$", old and ".png" or ".dds")
-    end
-end
 
 -- The picture is drawn a little off in places (50-110 points in the east of
 -- Haranya). Open Sat Navigation keeps measured spots, {sextant, point on the
 -- largest picture}; what the plain formula misses there is spread around them
--- the way that addon does it. Read from its folder, nothing is copied.
+-- the way that addon does it.
 local REACH = 3.5                -- degrees
 local anchors = {}               -- {lon, lat (degrees), dx, dy (points of the largest picture)}
 
@@ -2309,7 +2290,6 @@ end
 
 local function createMap()
     loadAnchors()
-    ui.findPictures()
     local win = makeWindow("ht_map", MAP_W, MAP_H + MAP_TOP, state.mapX, state.mapY)
     ui.map = win
     ui.mapImage = win:CreateImageDrawable("ht_map_image" .. idSuffix, "background")
@@ -2374,9 +2354,9 @@ local function createMap()
     createSpot(win)
     ui.me = {icon = makePicture(win, "ht_me", 0, 0, 16, "overlay")}
     setPicture(ui.me.icon, "me")
-    local ok, installed = pcall(api.File.Read, api.File, SATNAV_CHECK)
+    local ok, installed = pcall(api.File.Read, api.File, ANCHORS_FILE)
     if not ok or type(installed) ~= "table" then
-        makeLabel(win, "ht_no_map", "Install the addon Open Sat Navigation for the map picture.", 10, MAP_TOP + 6, MAP_W - 20, 20, 13)
+        makeLabel(win, "ht_no_map", "The map picture is missing: install Map Timers again, with its folder images/map.", 10, MAP_TOP + 6, MAP_W - 20, 20, 13)
     end
     -- over the picture and the marks, so created last
     ui.lineRight = win:CreateColorDrawable(0.45, 0.3, 0.15, 0.9, "overlay")

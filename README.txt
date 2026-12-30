@@ -1,4 +1,4 @@
-Map Timers 1.13.2 - Ako/Defou1t
+Map Timers 1.14.0 - Ako/Defou1t
 
 Countdowns for larders, trees, geodes, crops - anything, anywhere. The list
 with the time left is always on screen, and every timer keeps its place.
@@ -70,7 +70,8 @@ out: a ring around it, its name and time above it, the other texts step back. A 
 opens it; where several lie over each other, the click opens a list of them to choose
 from (mouse away from the list = closed).
 "Game map" opens the game's own map with a pin. The picture
-comes from the addon Open Sat Navigation, which has to be installed for it.
+is included, no other addon is needed. It comes from Open Sat Navigation by
+Madpeterz, used with permission.
 
 For another player: "Share" on the map window (all timers) or in the window of one
 timer. Choose lines, click the code, Ctrl+A, Ctrl+C, paste it in the chat or anywhere

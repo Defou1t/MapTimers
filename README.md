@@ -21,7 +21,7 @@ Countdown timers for anything, set anywhere in the world: larders, trees, geodes
 - **Sharing:** the addon makes a code, you paste it in the chat. Players who have Map Timers get an offer to add your timers.
 - **Pictures** for larders, trees, stumps, crops, flowers, geodes, animals, farms, packs and icebergs.
 
-The map picture comes from the addon [Open Sat Navigation](https://github.com/Madpeterz/WorldSatNav), which has to be installed for it. Everything else works without it.
+The map picture is included, no other addon is needed. It comes from [Open Sat Navigation](https://github.com/Madpeterz/WorldSatNav) by Madpeterz, used with permission.
 
 See `README.txt` for the full manual. It is in English.
 
@@ -40,4 +40,4 @@ See `README.txt` for the full manual. It is in English.
 - **Передача другим:** аддон делает код, ты вставляешь его в чат. Игрокам с Map Timers придёт предложение добавить твои таймеры.
 - **Иконки** для навесов, деревьев, пней, урожая, цветов, жеод, животных, ферм, паков и айсбергов.
 
-Картинка карты берётся из аддона Open Sat Navigation, он должен быть установлен. Всё остальное работает и без него.
+Карта уже внутри, другие аддоны не нужны. Картинка из аддона Open Sat Navigation (автор Madpeterz), используется с разрешения.
